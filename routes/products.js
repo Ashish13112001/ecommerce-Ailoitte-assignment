@@ -9,7 +9,9 @@ const {
   updateProduct,
   deleteProduct,
   getProductsAdmin,
-  getProductByIdAdmin
+  getProductByIdAdmin,
+  listProductsPublic,
+  getProductPublic 
 } = require('../controllers/productController');
 
 const { protect } = require('../middlewares/auth');
@@ -20,6 +22,114 @@ const upload = multer({
   storage,
   limits: { fileSize: parseInt(process.env.MAX_IMAGE_SIZE_BYTES || '5242880', 10) }
 });
+
+
+/**
+ * @swagger
+ * /api/products/public:
+ *   get:
+ *     summary: Get all products (public, paginated + filters)
+ *     tags: [Products]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           example: 1
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           example: 20
+ *       - in: query
+ *         name: minPrice
+ *         schema:
+ *           type: number
+ *           example: 100
+ *       - in: query
+ *         name: maxPrice
+ *         schema:
+ *           type: number
+ *           example: 500
+ *       - in: query
+ *         name: categoryId
+ *         schema:
+ *           type: string
+ *           example: 64f7a1d5a4b3c2d9a1b2c3d4
+ *       - in: query
+ *         name: categoryName
+ *         schema:
+ *           type: string
+ *           example: Electronics
+ *       - in: query
+ *         name: search
+ *         schema:
+ *           type: string
+ *           example: iphone
+ *       - in: query
+ *         name: sortBy
+ *         schema:
+ *           type: string
+ *           enum: [price_asc, price_desc, name_asc, name_desc]
+ *     responses:
+ *       200:
+ *         description: Public list of products
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 page:
+ *                   type: integer
+ *                 limit:
+ *                   type: integer
+ *                 total:
+ *                   type: integer
+ *                 totalPages:
+ *                   type: integer
+ *                 products:
+ *                   type: array
+ *                   items:
+ *                     $ref: '#/components/schemas/Product'
+ *       401:
+ *         $ref: '#/components/schemas/ErrorResponse'
+ */
+
+router.get('/public', protect, listProductsPublic);
+
+/**
+ * @swagger
+ * /api/products/public/{id}:
+ *   get:
+ *     summary: Get a product by ID (public)
+ *     tags: [Products]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: Product ID
+ *     responses:
+ *       200:
+ *         description: Product found
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 product:
+ *                   $ref: '#/components/schemas/Product'
+ *       404:
+ *         $ref: '#/components/schemas/ErrorResponse'
+ *       401:
+ *         $ref: '#/components/schemas/ErrorResponse'
+ */
+router.get('/public/:id', protect, getProductPublic);
 
 
 /**

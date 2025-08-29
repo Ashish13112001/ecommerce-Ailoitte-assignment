@@ -3,6 +3,7 @@ const { validationResult } = require('express-validator');
 const Product = require('../models/Product');
 const Category = require('../models/Category');
 const cloudinary = require('../config/cloudinary');
+const mongoose = require('mongoose');
 
 const toDataURI = (file) => {
   // convert buffer to "data:<mimetype>;base64,<base64>" format
@@ -130,4 +131,74 @@ exports.getProductByIdAdmin = async (req, res, next) => {
     if (!product) return res.status(404).json({ message: 'Product not found' });
     res.json({ product });
   } catch (err) { next(err); }
+};
+
+exports.listProductsPublic = async (req, res, next) => {
+  try {
+    let { page = 1, limit = 20, minPrice, maxPrice, categoryId, categoryName, search, sortBy } = req.query;
+
+    page = Math.max(1, parseInt(page, 10) || 1);
+    limit = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+    const skip = (page - 1) * limit;
+
+    const filter = {};
+
+    // price filter
+    const g = minPrice !== undefined && minPrice !== '' ? parseFloat(minPrice) : undefined;
+    const l = maxPrice !== undefined && maxPrice !== '' ? parseFloat(maxPrice) : undefined;
+    if (!isNaN(g) || !isNaN(l)) {
+      filter.price = {};
+      if (!isNaN(g)) filter.price.$gte = g;
+      if (!isNaN(l)) filter.price.$lte = l;
+      if (filter.price.$gte !== undefined && filter.price.$lte !== undefined && filter.price.$gte > filter.price.$lte) {
+        // swap if user passed min > max
+        const tmp = filter.price.$gte;
+        filter.price.$gte = filter.price.$lte;
+        filter.price.$lte = tmp;
+      }
+    }
+
+    // search by name (case-insensitive substring)
+    if (search) {
+      filter.name = { $regex: search.trim(), $options: 'i' };
+    }
+
+    // category by id or name
+    if (categoryId && mongoose.Types.ObjectId.isValid(categoryId)) {
+      filter.category = categoryId;
+    } else if (categoryName) {
+      const cat = await Category.findOne({ name: categoryName.trim() });
+      if (cat) filter.category = cat._id;
+      // if not found, we leave filter.category undefined -> no category filtering
+    }
+
+    // sorting
+    let sort = { createdAt: -1 };
+    if (sortBy) {
+      if (sortBy === 'price_asc') sort = { price: 1 };
+      else if (sortBy === 'price_desc') sort = { price: -1 };
+      else if (sortBy === 'name_asc') sort = { name: 1 };
+      else if (sortBy === 'name_desc') sort = { name: -1 };
+    }
+
+    const [products, total] = await Promise.all([
+      Product.find(filter).populate('category', 'name').sort(sort).skip(skip).limit(limit),
+      Product.countDocuments(filter)
+    ]);
+
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    res.json({ page, limit, total, totalPages, products });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.getProductPublic = async (req, res, next) => {
+  try {
+    const product = await Product.findById(req.params.id).populate('category', 'name');
+    if (!product) return res.status(404).json({ message: 'Product not found' });
+    res.json({ product });
+  } catch (err) {
+    next(err);
+  }
 };
